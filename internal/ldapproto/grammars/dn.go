@@ -4,6 +4,7 @@
 package grammars
 
 import (
+	"cmp"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -25,19 +26,21 @@ type RelativeDN []AttributeValueAssertion
 
 // AttributeValueAssertion (AVA) [RFC 4512, section 2.3.1] is a single pair of attribute type and value that appears in [RelativeDN].
 type AttributeValueAssertion struct {
-	Type ldapproto.String
-
-	// EncodedValue contains the string representation of the [ldapproto.AttributeValue],
-	// according to whatever string encoding rule is specified for this AVA,
-	// cf. e.g. [RFC 4517, section 3.3] for descriptions of common attribute types.
-	//
-	// It is only filled if the attribute value was represented as a <string>
-	// (i.e. if the attribute type is given as its descriptor instead of an OID).
+	// In the common case, where the attribute type is represented by a descriptor,
+	// and the [ldapproto.AttributeValue] is represented as a quoted string,
+	// these two fields are filled, with EncodedValue holding the encoding of
+	// the attribute value according to the attribute type's syntax;
+	// cf. e.g. [RFC 4517, section 3.3] for descriptions of common syntaxes.
+	Descriptor   string
 	EncodedValue string
 
-	// RawValue is used instead of EncodedValue if the attribute value was represented as a <hexstring>
-	// (i.e. if the attribute type is given as an OID instead of a descriptor).
+	// In the other case, where the attribute type is represented as an OID,
+	// and the [ldapproto.AttributeValue] is encoded as a hexstring,
+	// the following two fields are filled:
+	OID      ldapproto.OID
 	RawValue []byte
+
+	// To discriminate between both cases, either Descriptor or OID must be non-empty.
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -60,26 +63,26 @@ func (dn DN) String() ldapproto.DN {
 	return ldapproto.DN(b.String())
 }
 
-func (attr AttributeValueAssertion) serializeTo(b *strings.Builder) {
+func (ava AttributeValueAssertion) serializeTo(b *strings.Builder) {
 	// both OIDs and descriptors serialize without modification
-	b.WriteString(attr.Type)
+	b.WriteString(cmp.Or(ava.Descriptor, string(ava.OID)))
 	b.WriteByte('=')
 
 	// we have either an EncodedValue or a RawValue or neither; only the first case is tedious, so handle the others first
-	if len(attr.RawValue) > 0 {
+	if len(ava.RawValue) > 0 {
 		b.WriteByte('#')
-		hex.NewEncoder(b).Write(attr.RawValue) //nolint:errcheck // both b.Write() and hex.Encoder never produce errors
+		hex.NewEncoder(b).Write(ava.RawValue) //nolint:errcheck // both b.Write() and hex.Encoder never produce errors
 		return
 	}
-	if attr.EncodedValue == "" {
+	if ava.EncodedValue == "" {
 		return
 	}
 
 	// find the index of the last rune, we need this later to decide which characters must be escaped
-	_, size := utf8.DecodeLastRuneInString(attr.EncodedValue)
-	lastIndex := len(attr.EncodedValue) - size
+	_, size := utf8.DecodeLastRuneInString(ava.EncodedValue)
+	lastIndex := len(ava.EncodedValue) - size
 
-	for idx, r := range attr.EncodedValue {
+	for idx, r := range ava.EncodedValue {
 		if unicode.Is(unicode.C, r) {
 			// ^ NOTE: [RFC 4514, section 2.4] only demands that we escape '\000' as `\00`.
 			//         Escaping all other control characters, too, is a personal aesthetic choice.
@@ -172,7 +175,7 @@ func parseAttributeValueAssertion(input string) (parsed AttributeValueAssertion,
 	}
 	r, _ := utf8.DecodeRuneInString(input)
 	if isDigitChar(r) {
-		parsedType, remainder, err := parseOID(input)
+		parsedOID, remainder, err := parseOID(input)
 		if err != nil {
 			return AttributeValueAssertion{}, "", err
 		}
@@ -184,9 +187,9 @@ func parseAttributeValueAssertion(input string) (parsed AttributeValueAssertion,
 		if err != nil {
 			return AttributeValueAssertion{}, "", err
 		}
-		return AttributeValueAssertion{Type: parsedType, RawValue: parsedValue}, remainder, nil
+		return AttributeValueAssertion{OID: ldapproto.OID(parsedOID), RawValue: parsedValue}, remainder, nil
 	} else {
-		parsedType, remainder, err := parseDescriptor(input)
+		parsedDescriptor, remainder, err := parseDescriptor(input)
 		if err != nil {
 			return AttributeValueAssertion{}, "", err
 		}
@@ -198,7 +201,7 @@ func parseAttributeValueAssertion(input string) (parsed AttributeValueAssertion,
 		if err != nil {
 			return AttributeValueAssertion{}, "", err
 		}
-		return AttributeValueAssertion{Type: parsedType, EncodedValue: parsedValue}, remainder, nil
+		return AttributeValueAssertion{Descriptor: parsedDescriptor, EncodedValue: parsedValue}, remainder, nil
 	}
 }
 

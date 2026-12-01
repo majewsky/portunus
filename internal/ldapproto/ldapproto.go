@@ -22,14 +22,20 @@ type (
 
 	// DN represents the LDAPDN type defined in [RFC 4511, section 4.1.3],
 	// corresponding to the <distinguishedName> production of [RFC 4514].
+	//
+	// Its parsed form is type DN in subpackage grammars.
 	DN string
 
 	// RelativeDN represents the RelativeLDAPDN type defined in [RFC 4511, section 4.1.3],
 	// corresponding to the <name-component> production of [RFC 4514].
+	//
+	// Its parsed form is type RelativeDN in subpackage grammars.
 	RelativeDN string
 
 	// AttributeDescription represents the AttributeDescription type defined in [RFC 4511, section 4.1.4],
 	// corresponding to the <attributedescription> production of [RFC 4512].
+	//
+	// Its parsed form is type AttributeDescription in subpackage grammars (TODO).
 	AttributeDescription string
 
 	// AttributeValue represents the AttributeValue type defined in [RFC 4511, section 4.1.5].
@@ -46,6 +52,8 @@ type (
 
 	// AttributeSelector represents elements of the AttributeSelection type defined in [RFC 4511, section 4.5.1],
 	// corresponding to the <attributeSelector> production in [RFC 4511, section 4.5.1.8].
+	//
+	// Its parsed form is type AttributeDescription in subpackage grammars (TODO).
 	AttributeSelector string
 )
 

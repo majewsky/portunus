@@ -11,17 +11,18 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"go.xyrillian.de/gg/assert"
+
 	"github.com/majewsky/portunus/internal/ldapproto"
 	"github.com/majewsky/portunus/internal/ldapproto/grammars"
-	"go.xyrillian.de/gg/assert"
 )
 
 // shorthands for use in the testcase constructions
 func attr(typeStr, value string) grammars.AttributeValueAssertion {
 	if strings.Contains(typeStr, ".") {
-		return grammars.AttributeValueAssertion{Type: typeStr, RawValue: []byte(value)}
+		return grammars.AttributeValueAssertion{OID: ldapproto.OID(typeStr), RawValue: []byte(value)}
 	} else {
-		return grammars.AttributeValueAssertion{Type: typeStr, EncodedValue: value}
+		return grammars.AttributeValueAssertion{Descriptor: typeStr, EncodedValue: value}
 	}
 }
 func rdn(attrs ...grammars.AttributeValueAssertion) grammars.RelativeDN {
