@@ -53,8 +53,17 @@ type (
 	// AttributeSelector represents elements of the AttributeSelection type defined in [RFC 4511, section 4.5.1],
 	// corresponding to the <attributeSelector> production in [RFC 4511, section 4.5.1.8].
 	//
-	// Its parsed form is type AttributeDescription in subpackage grammars (TODO).
+	// It may either be parsed into type AttributeDescription in subpackage grammars (same as [AttributeDescription]),
+	// or contain one of the special constants defined in this package.
 	AttributeSelector string
+)
+
+// Special values for [AttributeSelector] that may not match the [AttributeDescription] grammar.
+const (
+	// Selector matching all user attributes. [RFC 4511, 4.5.1.8]
+	AttributeSelectorAllUserAttributes AttributeSelector = "*"
+	// Selector matching all operational attributes. [RFC 3673]
+	AttributeSelectorAllOperationalAttributes AttributeSelector = "+"
 )
 
 // AttributeValueAssertion represents the AttributeValueAssertion type defined in [RFC 4511, section 4.1.6].

@@ -34,7 +34,7 @@ type AttributeValueAssertion struct {
 	Descriptor   string
 	EncodedValue string
 
-	// In the other case, where the attribute type is represented as an OID,
+	// In the other case, where the attribute type is represented as a numeric OID,
 	// and the [ldapproto.AttributeValue] is encoded as a hexstring,
 	// the following two fields are filled:
 	OID      ldapproto.OID
@@ -64,7 +64,7 @@ func (dn DN) String() ldapproto.DN {
 }
 
 func (ava AttributeValueAssertion) serializeTo(b *strings.Builder) {
-	// both OIDs and descriptors serialize without modification
+	// both numeric OIDs and descriptors serialize without modification
 	b.WriteString(cmp.Or(ava.Descriptor, string(ava.OID)))
 	b.WriteByte('=')
 
@@ -117,10 +117,15 @@ func ParseDN(input ldapproto.DN) (DN, error) {
 		// empty DNs are explicitly allowed (used in SearchRequest to query for the root DSE)
 		return nil, nil
 	}
+	return requireUTF8(input, parseDN)
+}
+
+func requireUTF8[S ~string, T any](input S, parse func(string) (T, error)) (T, error) {
 	if !utf8.ValidString(string(input)) {
-		return nil, fmt.Errorf("at %q: not a valid UTF-8 string", strings.ToValidUTF8(string(input), "\uFFFD"))
+		var zero T
+		return zero, fmt.Errorf("at %q: not a valid UTF-8 string", strings.ToValidUTF8(string(input), "\uFFFD"))
 	}
-	return parseDN(string(input))
+	return parse(string(input))
 }
 
 func parseDN(input string) (result DN, _ error) {
@@ -175,11 +180,11 @@ func parseAttributeValueAssertion(input string) (parsed AttributeValueAssertion,
 	}
 	r, _ := utf8.DecodeRuneInString(input)
 	if isDigitChar(r) {
-		parsedOID, remainder, err := parseOID(input)
+		parsedOID, remainder, err := parseNumericOID(input)
 		if err != nil {
 			return AttributeValueAssertion{}, "", err
 		}
-		remainder, err = consumeSeparator(remainder, "<oid> in <attributeType>", "=")
+		remainder, err = consumeSeparator(remainder, "<numericoid> in <attributeType>", "=")
 		if err != nil {
 			return AttributeValueAssertion{}, "", fmt.Errorf("at %q: %w", input, err)
 		}
@@ -187,7 +192,7 @@ func parseAttributeValueAssertion(input string) (parsed AttributeValueAssertion,
 		if err != nil {
 			return AttributeValueAssertion{}, "", err
 		}
-		return AttributeValueAssertion{OID: ldapproto.OID(parsedOID), RawValue: parsedValue}, remainder, nil
+		return AttributeValueAssertion{OID: parsedOID, RawValue: parsedValue}, remainder, nil
 	} else {
 		parsedDescriptor, remainder, err := parseDescriptor(input)
 		if err != nil {
@@ -205,7 +210,7 @@ func parseAttributeValueAssertion(input string) (parsed AttributeValueAssertion,
 	}
 }
 
-func parseOID(input string) (parsed ldapproto.String, remainder string, _ error) {
+func parseNumericOID(input string) (_ ldapproto.OID, remainder string, _ error) {
 	var accepted int
 	for accepted < len(input) {
 		r, size := utf8.DecodeRuneInString(input[accepted:])
@@ -215,25 +220,26 @@ func parseOID(input string) (parsed ldapproto.String, remainder string, _ error)
 			break
 		}
 	}
+	var parsed string
 	parsed, remainder = input[0:accepted], input[accepted:]
 	switch {
 	case !strings.Contains(parsed, "."):
-		return "", "", fmt.Errorf("at %q: <oid> in <attributeType> does not contain required character %q", input, '.')
+		return "", "", fmt.Errorf("at %q: <numericoid> in <attributeType> does not contain required character %q", input, '.')
 	case strings.HasPrefix(parsed, "."):
 		// defense in depth: caller has already checked `isDigitChar(r)`
-		return "", "", fmt.Errorf("at %q: <oid> in <attributeType> starts with forbidden character %q", input, '.')
+		return "", "", fmt.Errorf("at %q: <numericoid> in <attributeType> starts with forbidden character %q", input, '.')
 	case strings.HasSuffix(parsed, "."):
-		return "", "", fmt.Errorf("at %q: <oid> in <attributeType> ends with forbidden character %q", input, '.')
+		return "", "", fmt.Errorf("at %q: <numericoid> in <attributeType> ends with forbidden character %q", input, '.')
 	}
 	for num := range strings.SplitSeq(parsed, ".") {
 		if num == "" {
-			return "", "", fmt.Errorf("at %q: <oid> in <attributeType> contains invalid sequence %q", input, "..")
+			return "", "", fmt.Errorf("at %q: <numericoid> in <attributeType> contains invalid sequence %q", input, "..")
 		}
 		if num != "0" && num[0] == '0' {
-			return "", "", fmt.Errorf("at %q: <oid> in <attributeType> contains a <number> starting with a superfluous %q", input, '0')
+			return "", "", fmt.Errorf("at %q: <numericoid> in <attributeType> contains a <number> starting with a superfluous %q", input, '0')
 		}
 	}
-	return
+	return ldapproto.OID(parsed), remainder, nil
 }
 
 func parseDescriptor(input string) (parsed ldapproto.String, remainder string, _ error) {
@@ -352,7 +358,7 @@ func consumeSeparator(input, prevProduction, separator string) (remainder string
 	if input == "" {
 		return "", fmt.Errorf("missing %q after %s", separator, prevProduction)
 	}
-	remainder, ok := strings.CutPrefix(input, "=")
+	remainder, ok := strings.CutPrefix(input, separator)
 	if ok {
 		return remainder, nil
 	} else {

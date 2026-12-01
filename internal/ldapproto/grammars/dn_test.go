@@ -18,7 +18,7 @@ import (
 )
 
 // shorthands for use in the testcase constructions
-func attr(typeStr, value string) grammars.AttributeValueAssertion {
+func ava(typeStr, value string) grammars.AttributeValueAssertion {
 	if strings.Contains(typeStr, ".") {
 		return grammars.AttributeValueAssertion{OID: ldapproto.OID(typeStr), RawValue: []byte(value)}
 	} else {
@@ -39,45 +39,45 @@ var dnTestCases = []struct {
 	{
 		Raw: `UID=jsmith,DC=example,DC=net`,
 		Structured: grammars.DN{
-			rdn(attr("UID", "jsmith")),
-			rdn(attr("DC", "example")),
-			rdn(attr("DC", "net")),
+			rdn(ava("UID", "jsmith")),
+			rdn(ava("DC", "example")),
+			rdn(ava("DC", "net")),
 		},
 	},
 	{
 		Raw: `OU=Sales+CN=J.  Smith,DC=example,DC=net`,
 		Structured: grammars.DN{
-			rdn(attr("OU", "Sales"), attr("CN", "J.  Smith")),
-			rdn(attr("DC", "example")),
-			rdn(attr("DC", "net")),
+			rdn(ava("OU", "Sales"), ava("CN", "J.  Smith")),
+			rdn(ava("DC", "example")),
+			rdn(ava("DC", "net")),
 		},
 	},
 	{
 		Raw: `CN=James \"Jim\" Smith\, III,DC=example,DC=net`,
 		Structured: grammars.DN{
-			rdn(attr("CN", `James "Jim" Smith, III`)),
-			rdn(attr("DC", "example")),
-			rdn(attr("DC", "net")),
+			rdn(ava("CN", `James "Jim" Smith, III`)),
+			rdn(ava("DC", "example")),
+			rdn(ava("DC", "net")),
 		},
 	},
 	{
 		Raw: `CN=Before\0dAfter,DC=example,DC=net`,
 		Structured: grammars.DN{
-			rdn(attr("CN", "Before\rAfter")),
-			rdn(attr("DC", "example")),
-			rdn(attr("DC", "net")),
+			rdn(ava("CN", "Before\rAfter")),
+			rdn(ava("DC", "example")),
+			rdn(ava("DC", "net")),
 		},
 	},
 	{
 		Raw: `1.3.6.1.4.1.1466.0=#04024869`,
 		Structured: grammars.DN{
-			rdn(attr("1.3.6.1.4.1.1466.0", "\x04\x02\x48\x69")),
+			rdn(ava("1.3.6.1.4.1.1466.0", "\x04\x02\x48\x69")),
 		},
 	},
 	{
 		Raw: `CN=Lu\C4\8Di\C4\87`,
 		Structured: grammars.DN{
-			rdn(attr("CN", "Lučić")),
+			rdn(ava("CN", "Lučić")),
 		},
 		Normalized: `CN=Lučić`,
 	},
@@ -89,7 +89,7 @@ var dnTestCases = []struct {
 	{
 		Raw: "A=",
 		Structured: grammars.DN{
-			rdn(attr("A", "")),
+			rdn(ava("A", "")),
 		},
 	},
 	{
@@ -98,11 +98,11 @@ var dnTestCases = []struct {
 	},
 	{
 		Raw:   "000.0=",
-		Error: `at "000.0=": <oid> in <attributeType> contains a <number> starting with a superfluous '0'`,
+		Error: `at "000.0=": <numericoid> in <attributeType> contains a <number> starting with a superfluous '0'`,
 	},
 	{
 		Raw:   "0=",
-		Error: `at "0=": <oid> in <attributeType> does not contain required character '.'`,
+		Error: `at "0=": <numericoid> in <attributeType> does not contain required character '.'`,
 	},
 	{
 		Raw:   "0.0=#",
@@ -114,12 +114,12 @@ var dnTestCases = []struct {
 	},
 	{
 		Raw:   "0..0=#00",
-		Error: `at "0..0=#00": <oid> in <attributeType> contains invalid sequence ".."`,
+		Error: `at "0..0=#00": <numericoid> in <attributeType> contains invalid sequence ".."`,
 	},
 	{
 		Raw: "100.0=#00",
 		Structured: grammars.DN{
-			rdn(attr("100.0", "\x00")),
+			rdn(ava("100.0", "\x00")),
 		},
 	},
 	// our own test cases (mostly for coverage)
@@ -130,9 +130,9 @@ var dnTestCases = []struct {
 	{
 		Raw: "hashtag=\\#ldap,dc=example,dc=org",
 		Structured: grammars.DN{
-			rdn(attr("hashtag", "#ldap")),
-			rdn(attr("dc", "example")),
-			rdn(attr("dc", "org")),
+			rdn(ava("hashtag", "#ldap")),
+			rdn(ava("dc", "example")),
+			rdn(ava("dc", "org")),
 		},
 	},
 	{
@@ -153,11 +153,11 @@ var dnTestCases = []struct {
 	},
 	{
 		Raw:   `1.3.6.1.4.1.1466.0`,
-		Error: `at "1.3.6.1.4.1.1466.0": missing "=" after <oid> in <attributeType>`,
+		Error: `at "1.3.6.1.4.1.1466.0": missing "=" after <numericoid> in <attributeType>`,
 	},
 	{
 		Raw:   `1.3.6.1.4.1.1466.=`,
-		Error: `at "1.3.6.1.4.1.1466.=": <oid> in <attributeType> ends with forbidden character '.'`,
+		Error: `at "1.3.6.1.4.1.1466.=": <numericoid> in <attributeType> ends with forbidden character '.'`,
 	},
 	{
 		Raw:   `1.3.6.1.4.1.1466.0=04024869`,
@@ -208,7 +208,7 @@ func TestDN(t *testing.T) {
 	}
 }
 
-func FuzzDNAcceptance(f *testing.F) {
+func FuzzDN(f *testing.F) {
 	for _, tc := range dnTestCases {
 		f.Add(string(tc.Raw))
 	}
