@@ -35,7 +35,7 @@ type (
 	// AttributeDescription represents the AttributeDescription type defined in [RFC 4511, section 4.1.4],
 	// corresponding to the <attributedescription> production of [RFC 4512].
 	//
-	// Its parsed form is type AttributeDescription in subpackage grammars (TODO).
+	// Its parsed form is type AttributeDescription in subpackage grammars.
 	AttributeDescription string
 
 	// AttributeValue represents the AttributeValue type defined in [RFC 4511, section 4.1.5].
