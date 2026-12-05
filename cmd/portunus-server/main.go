@@ -16,6 +16,8 @@ import (
 	"github.com/majewsky/portunus/internal/crypt"
 	"github.com/majewsky/portunus/internal/frontend"
 	"github.com/majewsky/portunus/internal/ldap"
+	"github.com/majewsky/portunus/internal/ldapmodel"
+	"github.com/majewsky/portunus/internal/ldapproto"
 	"github.com/majewsky/portunus/internal/store"
 	_ "github.com/majewsky/xyrillian.css"
 	"github.com/sapcc/go-bits/logg"
@@ -42,7 +44,7 @@ func main() {
 
 	ctx := context.TODO()
 	hasher := must.Return(crypt.NewPasswordHasher())
-	nexus := core.NewNexus(seed, vcfg, hasher)
+	nexus := core.NewNexus(seed, vcfg, hasher, ldapmodel.Build(ldapproto.DN(os.Getenv("PORTUNUS_LDAP_SUFFIX"))))
 
 	storePath := filepath.Join(os.Getenv("PORTUNUS_SERVER_STATE_DIR"), "database.json")
 	storeAdapter := store.NewAdapter(nexus, storePath)

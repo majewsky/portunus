@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/majewsky/portunus/internal/crypt"
+	"github.com/majewsky/portunus/internal/ldapschema"
 	"github.com/sapcc/go-bits/errext"
 )
 
@@ -45,6 +46,7 @@ type Nexus interface {
 
 	// Components carried by the Nexus.
 	PasswordHasher() crypt.PasswordHasher
+	DITRootEntry() ldapschema.Entry
 }
 
 // UpdateOptions controls optional behavior in Nexus.Update().
@@ -65,13 +67,16 @@ type UpdateOptions struct {
 var ErrDatabaseNeedsInitialization = errors.New("ErrDatabaseNeedsInitialization")
 
 // NewNexus instantiates the Nexus.
-func NewNexus(d *DatabaseSeed, cfg *ValidationConfig, hasher crypt.PasswordHasher) Nexus {
-	return &nexusImpl{hasher: hasher, vcfg: cfg, seed: d}
+func NewNexus(d *DatabaseSeed, cfg *ValidationConfig, hasher crypt.PasswordHasher, buildRootEntry func(Nexus) ldapschema.Entry) Nexus {
+	n := &nexusImpl{hasher: hasher, vcfg: cfg, seed: d}
+	n.ditRootEntry = buildRootEntry(n)
+	return n
 }
 
 type nexusImpl struct {
-	hasher crypt.PasswordHasher
-	vcfg   *ValidationConfig
+	hasher       crypt.PasswordHasher
+	vcfg         *ValidationConfig
+	ditRootEntry ldapschema.Entry
 	// The mutex guards access to all fields listed below it in this struct.
 	mutex     sync.RWMutex
 	seed      *DatabaseSeed
@@ -87,6 +92,11 @@ type listener struct {
 // PasswordHasher implements the Nexus interface.
 func (n *nexusImpl) PasswordHasher() crypt.PasswordHasher {
 	return n.hasher
+}
+
+// DITRootEntry implements the Nexus interface.
+func (n *nexusImpl) DITRootEntry() ldapschema.Entry {
+	return n.ditRootEntry
 }
 
 // ListGroups implements the Nexus interface.

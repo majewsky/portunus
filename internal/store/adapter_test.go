@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/majewsky/portunus/internal/core"
+	"github.com/majewsky/portunus/internal/ldapmodel"
 	"github.com/majewsky/portunus/internal/test"
 	"github.com/sapcc/go-bits/errext"
 	"go.xyrillian.de/gg/assert"
@@ -67,7 +68,7 @@ var (
 
 func TestReadExistingStore(t *testing.T) {
 	vcfg := core.GetValidationConfigForTests()
-	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{})
+	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{}, ldapmodel.Build("dc=example,dc=org"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -89,7 +90,7 @@ func TestReadExistingStore(t *testing.T) {
 
 func TestReadSideloadedStore(t *testing.T) {
 	vcfg := core.GetValidationConfigForTests()
-	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{})
+	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{}, ldapmodel.Build("dc=example,dc=org"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -137,7 +138,7 @@ func TestReadSideloadedStore(t *testing.T) {
 
 func TestWriteStore(t *testing.T) {
 	vcfg := core.GetValidationConfigForTests()
-	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{})
+	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{}, ldapmodel.Build("dc=example,dc=org"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -177,7 +178,7 @@ func TestWriteStore(t *testing.T) {
 
 func TestInitializeMissingStore(t *testing.T) {
 	vcfg := core.GetValidationConfigForTests()
-	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{})
+	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{}, ldapmodel.Build("dc=example,dc=org"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
