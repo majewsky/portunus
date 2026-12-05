@@ -6,6 +6,7 @@ package ldap
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -154,7 +155,9 @@ func renderDBToLDAP(db core.Database, dnSuffix string) (result []Object) {
 			for loginName, isMember := range group.MemberLoginNames {
 				if isMember {
 					dn := fmt.Sprintf("uid=%s,ou=users,%s", loginName, dnSuffix)
-					ldapViewerDNames = append(ldapViewerDNames, dn)
+					if !slices.Contains(ldapViewerDNames, dn) {
+						ldapViewerDNames = append(ldapViewerDNames, dn)
+					}
 				}
 			}
 		}

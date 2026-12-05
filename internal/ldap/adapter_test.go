@@ -537,4 +537,38 @@ func TestLDAPViewerPermission(t *testing.T) {
 	})
 	test.ExpectNoErrors(t, updateDBWithRunningAdapter(action))
 	conn.CheckAllExecuted(t)
+
+	// adding a second group with the same membership and permissions...
+	action = func(db *core.Database) errext.ErrorSet {
+		db.Groups = append(db.Groups, core.Group{
+			Name:             "bosses",
+			LongName:         "Bosses",
+			MemberLoginNames: core.GroupMemberNames{"alice": true},
+			Permissions:      core.Permissions{LDAP: core.LDAPPermissions{CanRead: true}},
+		})
+		return nil
+	}
+
+	// ...should not cause any changes to the portunus-viewers group
+	// (there was a bug here before where we did not deduplicate values on the "member" attribute coming from different Portunus groups)
+	conn.ExpectModify(goldap.ModifyRequest{
+		DN: "uid=alice,ou=users,dc=example,dc=org",
+		Changes: []goldap.Change{{
+			Operation: goldap.ReplaceAttribute,
+			Modification: goldap.PartialAttribute{Type: "isMemberOf", Vals: []string{
+				"cn=admins,ou=groups,dc=example,dc=org",
+				"cn=bosses,ou=groups,dc=example,dc=org",
+			}},
+		}},
+	})
+	conn.ExpectAdd(goldap.AddRequest{
+		DN: "cn=bosses,ou=groups,dc=example,dc=org",
+		Attributes: []goldap.Attribute{
+			{Type: "cn", Vals: []string{"bosses"}},
+			{Type: "member", Vals: []string{"uid=alice,ou=users,dc=example,dc=org"}},
+			{Type: "objectClass", Vals: []string{"groupOfNames", "top"}},
+		},
+	})
+	test.ExpectNoErrors(t, updateDBWithRunningAdapter(action))
+	conn.CheckAllExecuted(t)
 }

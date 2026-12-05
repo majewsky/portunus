@@ -8,6 +8,10 @@ Changes:
 - The environment variable `PORTUNUS_SERVER_TRACER_LISTEN` enables a new debugging facility (not intended for productive use)
   that allows logging messages that are exchanged between the LDAP server and its clients.
 
+Bugfixes:
+
+- Fixed a crash when the LDAP.CanRead permission was given to the same user through memberships in multiple different groups.
+
 # v2.2.0 (2026-02-20)
 
 New features:
