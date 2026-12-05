@@ -19,6 +19,7 @@ import (
 
 	"github.com/majewsky/portunus/internal/ber"
 	"github.com/majewsky/portunus/internal/ldapproto"
+	"github.com/majewsky/portunus/internal/nativeldap"
 	"github.com/sapcc/go-bits/logg"
 	"github.com/sapcc/go-bits/must"
 )
@@ -96,20 +97,50 @@ func handleLDAPTracerConnection(ctx context.Context, connIdx int64, clientConn n
 		return
 	}
 
+	// hold state for the connection
+	var (
+		state struct {
+			ConnectionState   nativeldap.ConnectionState
+			ExpectedResponses []ldapproto.Message
+		}
+		stateMutex sync.Mutex
+	)
+	onClientMessage := func(m ldapproto.Message) {
+		stateMutex.Lock()
+		defer stateMutex.Unlock()
+		state.ExpectedResponses = append(state.ExpectedResponses, nativeldap.HandleRequest(m, &state.ConnectionState)...)
+	}
+	onServerMessage := func(m ldapproto.Message) {
+		stateMutex.Lock()
+		defer stateMutex.Unlock()
+		if len(state.ExpectedResponses) == 0 {
+			logg.Info("LDAP tracer: connection %d: \x1B[31mdivergence:\x1B[0m nativeldap expected no further server messages at this point, but OpenLDAP sent: %s", connIdx, formatMessageForDisplay(m))
+			return
+		}
+		expected := state.ExpectedResponses[0]
+		state.ExpectedResponses = state.ExpectedResponses[1:]
+		if !reflect.DeepEqual(m, expected) {
+			logg.Info("LDAP tracer: connection %d: \x1B[31mdivergence:\x1B[0m nativeldap expected OpenLDAP to send: %s", connIdx, formatMessageForDisplay(expected))
+			logg.Info("LDAP tracer: connection %d: \x1B[31mdivergence:\x1B[0m but OpenLDAP actually sent: %s", connIdx, formatMessageForDisplay(m))
+		}
+	}
+
 	// proxy between client and server
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		handleLDAPTracerProxying(ctx, cancel, connIdx, "client", clientConn, "server", serverConn)
+		handleLDAPTracerProxying(ctx, cancel, connIdx, "client", clientConn, "server", serverConn, onClientMessage)
 	})
 	wg.Go(func() {
-		handleLDAPTracerProxying(ctx, cancel, connIdx, "server", serverConn, "client", clientConn)
+		handleLDAPTracerProxying(ctx, cancel, connIdx, "server", serverConn, "client", clientConn, onServerMessage)
 	})
 
 	wg.Wait()
+
+	// TODO: note to self, when converting this from a tracer into the one and only LDAP handler, honor ConnectionState.Close after each HandleRequest()
 }
 
-func handleLDAPTracerProxying(ctx context.Context, cancel func(), connIdx int64, readerName string, reader net.Conn, writerName string, writer net.Conn) {
-	var reqBuf [32768]byte // completely excessive buffer size to make sure that we always catch full requests (to simplify the parser implementation, once there is one)
+func handleLDAPTracerProxying(ctx context.Context, cancel func(), connIdx int64, readerName string, reader net.Conn, writerName string, writer net.Conn, onMessage func(ldapproto.Message)) {
+	var reqBuf [32768]byte // completely excessive buffer size to make sure that we always catch full requests (to simplify the parser implementation)
 	for ctx.Err() == nil {
 		msgLen, err := reader.Read(reqBuf[:])
 		if err != nil {
@@ -126,12 +157,8 @@ func handleLDAPTracerProxying(ctx context.Context, cancel func(), connIdx int64,
 		messages, err := ber.UnmarshalMany[ldapproto.Message](reqBuf[:msgLen])
 		if err == nil {
 			for _, message := range messages {
-				var buf bytes.Buffer
-				formatStructuredValueForDisplay(&buf, reflect.ValueOf(message))
-				str := buf.String()
-				str = strings.ReplaceAll(str, "github.com/majewsky/portunus/internal/ldapproto.", "")
-				str = strings.ReplaceAll(str, "ldapproto.", "")
-				logg.Info("LDAP tracer: connection %d: decoded message from %s to %s: %s", connIdx, readerName, writerName, str)
+				logg.Info("LDAP tracer: connection %d: decoded message from %s to %s: %s", connIdx, readerName, writerName, formatMessageForDisplay(message))
+				onMessage(message)
 			}
 		} else {
 			logg.Info("LDAP tracer: connection %d: could not decode messages from %s to %s: %s", connIdx, readerName, writerName, err.Error())
@@ -170,6 +197,16 @@ func formatMessageBytesForDisplay(buf []byte) string {
 		_, _ = out.WriteString("\x1B[0m")
 	}
 	return out.String()
+}
+
+// Formats a Message similar to %#v, but with more brevity.
+func formatMessageForDisplay(m ldapproto.Message) string {
+	var buf bytes.Buffer
+	formatStructuredValueForDisplay(&buf, reflect.ValueOf(m))
+	str := buf.String()
+	str = strings.ReplaceAll(str, "github.com/majewsky/portunus/internal/ldapproto.", "")
+	str = strings.ReplaceAll(str, "ldapproto.", "")
+	return str
 }
 
 // Mostly identical to fmt.Fprintf(w, "%#v", v.Interface()), but skips fields with zero values for brevity.
