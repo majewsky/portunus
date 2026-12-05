@@ -20,13 +20,13 @@ type ExtendedRequest struct {
 // It is a choice for type [Operation].
 type ExtendedResponse struct {
 	Result
-	RequestName  OID    `ber:"context-specific:10"`
-	RequestValue []byte `ber:"context-specific:11,optional"`
+	ResponseName  OID    `ber:"context-specific:10,optional"`
+	ResponseValue []byte `ber:"context-specific:11,optional"`
 }
 
 // IntermediateResponse represents the IntermediateResponse type defined in [RFC 4511, section 4.13].
 // It is a choice for type [Operation].
 type IntermediateResponse struct {
-	RequestName  OID    `ber:"context-specific:0"`
-	RequestValue []byte `ber:"context-specific:1,optional"`
+	ResponseName  OID    `ber:"context-specific:0"`
+	ResponseValue []byte `ber:"context-specific:1,optional"`
 }
