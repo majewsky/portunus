@@ -1,48 +1,50 @@
 // SPDX-FileCopyrightText: 2023 Stefan Majewsky <majewsky@gmx.net>
 // SPDX-License-Identifier: GPL-3.0-only
 
-package core
+package core_test
 
 import (
 	"regexp"
 	"sort"
 	"testing"
 
-	"github.com/majewsky/portunus/internal/crypt"
 	"github.com/sapcc/go-bits/errext"
 	"github.com/sapcc/go-bits/must"
 	"go.xyrillian.de/gg/assert"
+
+	"github.com/majewsky/portunus/internal/core"
+	"github.com/majewsky/portunus/internal/crypt"
 )
 
 const dummySSHPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNvYUluYODNXoQKDGG+pTEigpsvJP2SHfMz0a+Hl2xO maxuser@example.org"
 
 // Returns the Database that results when applying `fixtures/seed-basic.json`
 // to an empty Database.
-func dbWithBasicSeedApplied() Database {
+func dbWithBasicSeedApplied() core.Database {
 	// For each object type, the basic seed contains one minimal object (with only
 	// the minimum set of required attributes) and one maximal object (with the
 	// full possible set of seedable attributes). The minimal object is used to
 	// test how the unspecified fields are filled in on seeding, and to verify
 	// that the unspecified fields can be overridden manually. The maximal object
 	// is used to test that the specified fields cannot be overridden manually.
-	return Database{
-		Groups: []Group{
+	return core.Database{
+		Groups: []core.Group{
 			{
 				Name:             "maxgroup",
 				LongName:         "Maximal Group",
-				MemberLoginNames: GroupMemberNames{"maxuser": true},
-				Permissions: Permissions{
-					LDAP: LDAPPermissions{CanRead: true},
+				MemberLoginNames: core.GroupMemberNames{"maxuser": true},
+				Permissions: core.Permissions{
+					LDAP: core.LDAPPermissions{CanRead: true},
 				},
-				PosixGID: new(PosixID(23)),
+				PosixGID: new(core.PosixID(23)),
 			},
 			{
 				Name:             "mingroup",
 				LongName:         "Minimal Group",
-				MemberLoginNames: GroupMemberNames{},
+				MemberLoginNames: core.GroupMemberNames{},
 			},
 		},
-		Users: []User{
+		Users: []core.User{
 			{
 				LoginName:     "maxuser",
 				GivenName:     "Maximal",
@@ -50,7 +52,7 @@ func dbWithBasicSeedApplied() Database {
 				EMailAddress:  "maxuser@example.org",
 				SSHPublicKeys: []string{dummySSHPublicKey},
 				PasswordHash:  "{PLAINTEXT}swordfish",
-				POSIX: &UserPosixAttributes{
+				POSIX: &core.UserPosixAttributes{
 					UID:           42,
 					GID:           23,
 					HomeDirectory: "/home/maxuser",
@@ -67,18 +69,18 @@ func dbWithBasicSeedApplied() Database {
 	}
 }
 
-func reducerReturnEmpty(db *Database) errext.ErrorSet {
-	*db = Database{}
+func reducerReturnEmpty(db *core.Database) errext.ErrorSet {
+	*db = core.Database{}
 	return nil
 }
 
 // Reducer: Given the DB from dbWithBasicSeedApplied(), overwrite all seeded
 // attributes on "maxuser" and "maxgroup". (They are both at index 0 because
 // the normalization sorts by identifier.)
-func reducerOverwriteSeededAttrs1(hasher crypt.PasswordHasher) func(*Database) errext.ErrorSet {
-	return func(db *Database) errext.ErrorSet {
+func reducerOverwriteSeededAttrs1(hasher crypt.PasswordHasher) func(*core.Database) errext.ErrorSet {
+	return func(db *core.Database) errext.ErrorSet {
 		db.Groups[0].LongName += "-changed"
-		db.Groups[0].MemberLoginNames = GroupMemberNames{} // removing seeded members is not allowed
+		db.Groups[0].MemberLoginNames = core.GroupMemberNames{} // removing seeded members is not allowed
 		db.Groups[0].Permissions.Portunus.IsAdmin = true
 		db.Groups[0].Permissions.LDAP.CanRead = false
 		db.Groups[0].PosixGID = new(*db.Groups[0].PosixGID + 1)
@@ -98,7 +100,7 @@ func reducerOverwriteSeededAttrs1(hasher crypt.PasswordHasher) func(*Database) e
 
 // Reducer: Like reducerOverwriteSeededAttrs1, but this one contains some edits
 // that conflicts with the edits in that reducer.
-func reducerOverwriteSeededAttrs2(db *Database) errext.ErrorSet {
+func reducerOverwriteSeededAttrs2(db *core.Database) errext.ErrorSet {
 	db.Users[0].POSIX = nil
 	return nil
 }
@@ -106,7 +108,7 @@ func reducerOverwriteSeededAttrs2(db *Database) errext.ErrorSet {
 // Reducer: Given the DB from dbWithBasicSeedApplied(), rename "maxuser" and
 // "maxgroup". (They are both at index 0 because the normalization sorts by
 // identifier.)
-func reducerOverwriteSeededIdentifiers(db *Database) errext.ErrorSet {
+func reducerOverwriteSeededIdentifiers(db *core.Database) errext.ErrorSet {
 	previousUserName := db.Users[0].LoginName
 	db.Groups[0].Name += "-renamed"
 	db.Users[0].LoginName += "-renamed"
@@ -127,8 +129,8 @@ func reducerOverwriteSeededIdentifiers(db *Database) errext.ErrorSet {
 //
 // These changes are permissible even though the respective attributes are
 // seeded, since the change does not conflict with the seed.
-func reducerOverwriteMalleableAttributes(hasher crypt.PasswordHasher) func(*Database) errext.ErrorSet {
-	return func(db *Database) errext.ErrorSet {
+func reducerOverwriteMalleableAttributes(hasher crypt.PasswordHasher) func(*core.Database) errext.ErrorSet {
+	return func(db *core.Database) errext.ErrorSet {
 		db.Users[0].PasswordHash = hasher.HashPassword("swordfish")
 		db.Groups[0].MemberLoginNames["minuser"] = true
 		return nil
@@ -138,16 +140,16 @@ func reducerOverwriteMalleableAttributes(hasher crypt.PasswordHasher) func(*Data
 // Reducer: Given the DB from dbWithBasicSeedApplied(), overwrite all unseeded
 // attributes on "minuser" and "mingroup". (They are both at index 1 because
 // the normalization sorts by identifier.)
-func reducerOverwriteUnseededAttributes(hasher crypt.PasswordHasher) func(*Database) errext.ErrorSet {
-	return func(db *Database) errext.ErrorSet {
-		db.Groups[1].MemberLoginNames = GroupMemberNames{"minuser": true} // removing seeded members is not allowed
+func reducerOverwriteUnseededAttributes(hasher crypt.PasswordHasher) func(*core.Database) errext.ErrorSet {
+	return func(db *core.Database) errext.ErrorSet {
+		db.Groups[1].MemberLoginNames = core.GroupMemberNames{"minuser": true} // removing seeded members is not allowed
 		db.Groups[1].Permissions.Portunus.IsAdmin = true
 		db.Groups[1].Permissions.LDAP.CanRead = true
-		db.Groups[1].PosixGID = new(PosixID(123))
+		db.Groups[1].PosixGID = new(core.PosixID(123))
 		db.Users[1].EMailAddress = "minuser@example.org"
 		db.Users[1].SSHPublicKeys = []string{dummySSHPublicKey}
 		db.Users[1].PasswordHash = hasher.HashPassword("qwerty")
-		db.Users[1].POSIX = &UserPosixAttributes{
+		db.Users[1].POSIX = &core.UserPosixAttributes{
 			UID:           142,
 			GID:           123,
 			HomeDirectory: "/home/minuser",
@@ -165,15 +167,15 @@ func TestSeedEnforcementRelaxed(t *testing.T) {
 	// corrected silently and most reducers turn into no-ops.
 	ctx := t.Context()
 
-	vcfg := GetValidationConfigForTests()
-	seed, errs := ReadDatabaseSeed("fixtures/seed-basic.json", vcfg)
+	vcfg := core.GetValidationConfigForTests()
+	seed, errs := core.ReadDatabaseSeed("fixtures/seed-basic.json", vcfg)
 	expectNoErrors(t, errs)
 
 	// register a listener to observe the real DB changes
-	hasher := &NoopHasher{}
-	nexus := NewNexus(seed, vcfg, hasher)
-	var actualDB Database
-	nexus.AddListener(ctx, func(db Database) {
+	hasher := &core.NoopHasher{}
+	nexus := core.NewNexus(seed, vcfg, hasher)
+	var actualDB core.Database
+	nexus.AddListener(ctx, func(db core.Database) {
 		actualDB = db
 	})
 
@@ -221,16 +223,16 @@ func TestSeedEnforcementStrict(t *testing.T) {
 	// instead of turning into silent no-ops.
 	ctx := t.Context()
 
-	vcfg := GetValidationConfigForTests()
-	seed, errs := ReadDatabaseSeed("fixtures/seed-basic.json", vcfg)
+	vcfg := core.GetValidationConfigForTests()
+	seed, errs := core.ReadDatabaseSeed("fixtures/seed-basic.json", vcfg)
 	expectNoErrors(t, errs)
 
 	// register a listener to observe the real DB changes
-	hasher := &NoopHasher{}
-	nexus := NewNexus(seed, vcfg, hasher)
-	var actualDB Database
+	hasher := &core.NoopHasher{}
+	nexus := core.NewNexus(seed, vcfg, hasher)
+	var actualDB core.Database
 	updateCount := 0
-	nexus.AddListener(ctx, func(db Database) {
+	nexus.AddListener(ctx, func(db core.Database) {
 		actualDB = db
 		updateCount++
 	})
@@ -244,7 +246,7 @@ func TestSeedEnforcementStrict(t *testing.T) {
 	assert.Equal(t, updateCount, 1)
 
 	// overwriting seeded attributes is not allowed
-	opts := UpdateOptions{ConflictWithSeedIsError: true}
+	opts := core.UpdateOptions{ConflictWithSeedIsError: true}
 	errs = nexus.Update(reducerOverwriteSeededAttrs1(hasher), &opts)
 	expectTheseErrors(t, errs,
 		`field "long_name" in group "maxgroup" must be equal to the seeded value`,
@@ -303,16 +305,16 @@ func TestSeedEnforcementStrict(t *testing.T) {
 }
 
 func TestSeedParseAndValidationErrors(t *testing.T) {
-	vcfg := GetValidationConfigForTests()
+	vcfg := core.GetValidationConfigForTests()
 
 	// test a seed file with unknown attributes (we parse with strict rules)
-	_, errs := ReadDatabaseSeed("fixtures/seed-parse-error-1.json", vcfg)
+	_, errs := core.ReadDatabaseSeed("fixtures/seed-parse-error-1.json", vcfg)
 	expectTheseErrors(t, errs,
 		`while parsing fixtures/seed-parse-error-1.json: json: unknown field "unknown_attribute"`,
 	)
 
 	// test a seed file with a malformatted command substitution
-	_, errs = ReadDatabaseSeed("fixtures/seed-parse-error-2.json", vcfg)
+	_, errs = core.ReadDatabaseSeed("fixtures/seed-parse-error-2.json", vcfg)
 	assert.ErrsEqual(t, errs, []any{
 		// TODO: simplify down to a string-match assertion again when removing support for Go 1.26 (which does not have encoding/json/v2)
 		regexp.MustCompile(`^while parsing fixtures/seed-parse-error-2.json: json: cannot unmarshal object into Go (struct field UserSeed.users.password|value) of type string$`),
@@ -324,7 +326,7 @@ func TestSeedParseAndValidationErrors(t *testing.T) {
 
 	// test a seed file with every possible validation error (each user and group
 	// has one validation error, as indicated in their name fields)
-	_, errs = ReadDatabaseSeed("fixtures/seed-validation-errors.json", vcfg)
+	_, errs = core.ReadDatabaseSeed("fixtures/seed-validation-errors.json", vcfg)
 	expectTheseErrors(t, errs,
 		`field "login_name" in user "" is missing`,
 		`field "login_name" in user " spaces-in-name " may not start with a space character`,
@@ -366,15 +368,15 @@ func TestSeedCryptoAgility(t *testing.T) {
 	// behaves when the seeded password is hashed with different methods.
 	ctx := t.Context()
 
-	vcfg := GetValidationConfigForTests()
-	seed, errs := ReadDatabaseSeed("fixtures/seed-one-user-with-password.json", vcfg)
+	vcfg := core.GetValidationConfigForTests()
+	seed, errs := core.ReadDatabaseSeed("fixtures/seed-one-user-with-password.json", vcfg)
 	expectNoErrors(t, errs)
 
 	// register a listener to observe the real DB changes
-	hasher := &NoopHasher{}
-	nexus := NewNexus(seed, vcfg, hasher)
-	var actualDB Database
-	nexus.AddListener(ctx, func(db Database) {
+	hasher := &core.NoopHasher{}
+	nexus := core.NewNexus(seed, vcfg, hasher)
+	var actualDB core.Database
+	nexus.AddListener(ctx, func(db core.Database) {
 		actualDB = db
 	})
 
@@ -382,20 +384,20 @@ func TestSeedCryptoAgility(t *testing.T) {
 	errs = nexus.Update(reducerReturnEmpty, nil)
 	expectNoErrors(t, errs)
 
-	expectedDB := Database{
-		Users: []User{{
+	expectedDB := core.Database{
+		Users: []core.User{{
 			LoginName:    "minuser",
 			GivenName:    "Minimal",
 			FamilyName:   "User",
 			PasswordHash: "{PLAINTEXT}swordfish",
 		}},
-		Groups: []Group{},
+		Groups: []core.Group{},
 	}
 	assert.Equal(t, actualDB, expectedDB)
 
 	// change to a different hash method, but the hash still matches the password
 	// -> this will be accepted since this hash method is not considered weak
-	errs = nexus.Update(func(db *Database) errext.ErrorSet {
+	errs = nexus.Update(func(db *core.Database) errext.ErrorSet {
 		db.Users[0].PasswordHash = "{WEAK-PLAINTEXT}swordfish"
 		return nil
 	}, nil)
@@ -407,7 +409,7 @@ func TestSeedCryptoAgility(t *testing.T) {
 	// if the hash method is considered weak, DatabaseSeed.ApplyTo() will rehash
 	// using a stronger method
 	hasher.UpgradeWeakHashes = true
-	errs = nexus.Update(func(db *Database) errext.ErrorSet { return nil }, nil)
+	errs = nexus.Update(func(db *core.Database) errext.ErrorSet { return nil }, nil)
 	expectNoErrors(t, errs)
 
 	expectedDB.Users[0].PasswordHash = "{PLAINTEXT}swordfish"
@@ -423,14 +425,14 @@ func TestSeedPasswordRepresentations(t *testing.T) {
 	// - user3: password "number3" as hash in file
 	// - user4: password "number4" as hash from command
 	// - user5: no password given (i.e. user exists, but login not possible)
-	vcfg := GetValidationConfigForTests()
-	seed, errs := ReadDatabaseSeed("fixtures/seed-users-with-all-password-formats.json", vcfg)
+	vcfg := core.GetValidationConfigForTests()
+	seed, errs := core.ReadDatabaseSeed("fixtures/seed-users-with-all-password-formats.json", vcfg)
 	expectNoErrors(t, errs)
 
 	// register a listener to observe the real DB changes
-	hasher := &NoopHasher{}
+	hasher := &core.NoopHasher{}
 	hasher.RealHasher = must.ReturnT(crypt.NewPasswordHasher())(t)
-	nexus := NewNexus(seed, vcfg, hasher)
+	nexus := core.NewNexus(seed, vcfg, hasher)
 
 	// load an empty database (like on first startup) -> seed gets applied
 	errs = nexus.Update(reducerReturnEmpty, nil)
@@ -439,7 +441,7 @@ func TestSeedPasswordRepresentations(t *testing.T) {
 	// check that users can log in with the expected passwords
 	expectPassword := func(loginName, password string) {
 		t.Helper()
-		u, ok := nexus.FindUser(func(u User) bool {
+		u, ok := nexus.FindUser(func(u core.User) bool {
 			return u.LoginName == loginName
 		})
 		if !ok {
@@ -456,7 +458,7 @@ func TestSeedPasswordRepresentations(t *testing.T) {
 	expectPassword("user4", "number4")
 
 	// check that user5 cannot log in
-	u, ok := nexus.FindUser(func(u User) bool {
+	u, ok := nexus.FindUser(func(u core.User) bool {
 		return u.LoginName == "user5"
 	})
 	if !ok {

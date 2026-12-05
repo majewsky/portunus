@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2023 Stefan Majewsky <majewsky@gmx.net>
 // SPDX-License-Identifier: GPL-3.0-only
 
-package core
+package core_test
 
 import (
 	"testing"
 
 	"github.com/sapcc/go-bits/errext"
 	"go.xyrillian.de/gg/assert"
+
+	"github.com/majewsky/portunus/internal/core"
 )
 
 // NOTE: Most actual test coverage for the Nexus (esp. the validation logic) is
@@ -18,25 +20,25 @@ func TestDryRun(t *testing.T) {
 	// This test checks the behavior of the `UpdateOptions.DryRun` flag.
 	ctx := t.Context()
 
-	vcfg := GetValidationConfigForTests()
-	hasher := &NoopHasher{}
-	nexus := NewNexus(nil, vcfg, hasher)
-	var actualDB Database
-	nexus.AddListener(ctx, func(db Database) {
+	vcfg := core.GetValidationConfigForTests()
+	hasher := &core.NoopHasher{}
+	nexus := core.NewNexus(nil, vcfg, hasher)
+	var actualDB core.Database
+	nexus.AddListener(ctx, func(db core.Database) {
 		actualDB = db
 	})
 
 	// load a minimal database
-	actionLoadEmpty := func(db *Database) errext.ErrorSet {
-		db.Users = []User{{
+	actionLoadEmpty := func(db *core.Database) errext.ErrorSet {
+		db.Users = []core.User{{
 			LoginName:  "minuser",
 			GivenName:  "Minimal",
 			FamilyName: "User",
 		}}
-		db.Groups = []Group{{
+		db.Groups = []core.Group{{
 			Name:             "mingroup",
 			LongName:         "Minimal Group",
-			MemberLoginNames: GroupMemberNames{},
+			MemberLoginNames: core.GroupMemberNames{},
 		}}
 		return nil
 	}
@@ -45,14 +47,14 @@ func TestDryRun(t *testing.T) {
 	assert.Equal(t, actualDB.Users[0].FullName(), "Minimal User")
 
 	// an action that fails...
-	actionFail := func(db *Database) (errs errext.ErrorSet) {
+	actionFail := func(db *core.Database) (errs errext.ErrorSet) {
 		db.Users[0].GivenName = "Changed"
 		errs.Addf("error from action")
 		return
 	}
 
 	// ...will behave the same with DryRun and without
-	errs = nexus.Update(actionFail, &UpdateOptions{DryRun: true})
+	errs = nexus.Update(actionFail, &core.UpdateOptions{DryRun: true})
 	expectTheseErrors(t, errs, "error from action")
 	assert.Equal(t, actualDB.Users[0].FullName(), "Minimal User")
 
@@ -62,14 +64,14 @@ func TestDryRun(t *testing.T) {
 
 	// an action that succeeds...
 	counter := 0
-	actionSucceed := func(db *Database) (errs errext.ErrorSet) {
+	actionSucceed := func(db *core.Database) (errs errext.ErrorSet) {
 		db.Users[0].GivenName = "Changed"
 		counter++
 		return
 	}
 
 	// ...will run, but not be committed under DryRun
-	errs = nexus.Update(actionSucceed, &UpdateOptions{DryRun: true})
+	errs = nexus.Update(actionSucceed, &core.UpdateOptions{DryRun: true})
 	expectNoErrors(t, errs)
 	assert.Equal(t, actualDB.Users[0].FullName(), "Minimal User")
 	assert.Equal(t, counter, 1)
