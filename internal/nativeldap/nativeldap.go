@@ -7,13 +7,28 @@ import (
 	. "go.xyrillian.de/gg/option"
 
 	"github.com/majewsky/portunus/internal/ber"
+	"github.com/majewsky/portunus/internal/core"
 	"github.com/majewsky/portunus/internal/ldapproto"
 )
 
 // ConnectionState holds state that is scoped to a connection and can be mutated while handling a request.
 type ConnectionState struct {
+	// static fields
+	Nexus core.Nexus
+
+	// If set, the client is authenticated as a non-anonymous user.
+	Auth Option[AuthenticationState]
+
 	// If set, the connection layer shall terminate the connection after sending out any outstanding responses.
 	Close bool
+}
+
+// AuthenticationState describes a non-anonymous connection authstate.
+// It appears in type [ConnectionState].
+type AuthenticationState struct {
+	LoginName   string
+	CanReadSelf bool
+	CanReadAll  bool
 }
 
 // HandleRequest is the main entrypoint into this package.

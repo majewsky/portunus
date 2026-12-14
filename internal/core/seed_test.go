@@ -14,6 +14,7 @@ import (
 
 	"github.com/majewsky/portunus/internal/core"
 	"github.com/majewsky/portunus/internal/crypt"
+	"github.com/majewsky/portunus/internal/ldapmodel"
 )
 
 const dummySSHPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNvYUluYODNXoQKDGG+pTEigpsvJP2SHfMz0a+Hl2xO maxuser@example.org"
@@ -173,7 +174,7 @@ func TestSeedEnforcementRelaxed(t *testing.T) {
 
 	// register a listener to observe the real DB changes
 	hasher := &core.NoopHasher{}
-	nexus := core.NewNexus(seed, vcfg, hasher)
+	nexus := core.NewNexus(seed, vcfg, hasher, ldapmodel.Build("dc=example,dc=org"))
 	var actualDB core.Database
 	nexus.AddListener(ctx, func(db core.Database) {
 		actualDB = db
@@ -229,7 +230,7 @@ func TestSeedEnforcementStrict(t *testing.T) {
 
 	// register a listener to observe the real DB changes
 	hasher := &core.NoopHasher{}
-	nexus := core.NewNexus(seed, vcfg, hasher)
+	nexus := core.NewNexus(seed, vcfg, hasher, ldapmodel.Build("dc=example,dc=org"))
 	var actualDB core.Database
 	updateCount := 0
 	nexus.AddListener(ctx, func(db core.Database) {
@@ -374,7 +375,7 @@ func TestSeedCryptoAgility(t *testing.T) {
 
 	// register a listener to observe the real DB changes
 	hasher := &core.NoopHasher{}
-	nexus := core.NewNexus(seed, vcfg, hasher)
+	nexus := core.NewNexus(seed, vcfg, hasher, ldapmodel.Build("dc=example,dc=org"))
 	var actualDB core.Database
 	nexus.AddListener(ctx, func(db core.Database) {
 		actualDB = db
@@ -432,7 +433,7 @@ func TestSeedPasswordRepresentations(t *testing.T) {
 	// register a listener to observe the real DB changes
 	hasher := &core.NoopHasher{}
 	hasher.RealHasher = must.ReturnT(crypt.NewPasswordHasher())(t)
-	nexus := core.NewNexus(seed, vcfg, hasher)
+	nexus := core.NewNexus(seed, vcfg, hasher, ldapmodel.Build("dc=example,dc=org"))
 
 	// load an empty database (like on first startup) -> seed gets applied
 	errs = nexus.Update(reducerReturnEmpty, nil)

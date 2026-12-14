@@ -10,6 +10,7 @@ import (
 	"go.xyrillian.de/gg/assert"
 
 	"github.com/majewsky/portunus/internal/core"
+	"github.com/majewsky/portunus/internal/ldapmodel"
 )
 
 // NOTE: Most actual test coverage for the Nexus (esp. the validation logic) is
@@ -22,7 +23,7 @@ func TestDryRun(t *testing.T) {
 
 	vcfg := core.GetValidationConfigForTests()
 	hasher := &core.NoopHasher{}
-	nexus := core.NewNexus(nil, vcfg, hasher)
+	nexus := core.NewNexus(nil, vcfg, hasher, ldapmodel.Build("dc=example,dc=org"))
 	var actualDB core.Database
 	nexus.AddListener(ctx, func(db core.Database) {
 		actualDB = db

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/majewsky/portunus/internal/ber"
+	"github.com/majewsky/portunus/internal/core"
 	"github.com/majewsky/portunus/internal/ldapproto"
 	"github.com/majewsky/portunus/internal/nativeldap"
 	"github.com/sapcc/go-bits/logg"
@@ -40,7 +41,7 @@ func readLDAPTracerTLSConfig() *tls.Config {
 }
 
 // Does not return until `ctx` expires. Call with `go`.
-func runLDAPTracer(ctx context.Context, tlsConfig *tls.Config) {
+func runLDAPTracer(ctx context.Context, nexus core.Nexus, tlsConfig *tls.Config) {
 	listenAddr := os.Getenv("PORTUNUS_SERVER_TRACER_LISTEN")
 
 	// listen on TCP socket
@@ -67,11 +68,11 @@ func runLDAPTracer(ctx context.Context, tlsConfig *tls.Config) {
 			logg.Error("LDAP tracer: while accepting connection: " + err.Error())
 		}
 		connIdx := connCounter.Add(1)
-		go handleLDAPTracerConnection(ctx, connIdx, conn)
+		go handleLDAPTracerConnection(ctx, nexus, connIdx, conn)
 	}
 }
 
-func handleLDAPTracerConnection(ctx context.Context, connIdx int64, clientConn net.Conn) {
+func handleLDAPTracerConnection(ctx context.Context, nexus core.Nexus, connIdx int64, clientConn net.Conn) {
 	logg.Info("LDAP tracer: connection %d: accepted from %s", connIdx, clientConn.RemoteAddr())
 	defer func() {
 		err := clientConn.Close()
@@ -105,6 +106,7 @@ func handleLDAPTracerConnection(ctx context.Context, connIdx int64, clientConn n
 		}
 		stateMutex sync.Mutex
 	)
+	state.ConnectionState.Nexus = nexus
 	onClientMessage := func(m ldapproto.Message) {
 		stateMutex.Lock()
 		defer stateMutex.Unlock()

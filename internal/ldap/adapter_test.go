@@ -11,13 +11,14 @@ import (
 
 	goldap "github.com/go-ldap/ldap/v3"
 	"github.com/majewsky/portunus/internal/core"
+	"github.com/majewsky/portunus/internal/ldapmodel"
 	"github.com/majewsky/portunus/internal/test"
 	"github.com/sapcc/go-bits/errext"
 )
 
 func setupAdapterTest(t *testing.T) (conn *test.LDAPConnectionDouble, updateDBWithRunningAdapter func(core.UpdateAction) errext.ErrorSet) {
 	vcfg := core.GetValidationConfigForTests()
-	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{})
+	nexus := core.NewNexus(nil, vcfg, &core.NoopHasher{}, ldapmodel.Build("dc=example,dc=org"))
 	conn = test.NewLDAPConnectionDouble("dc=example,dc=org")
 	adapter := NewAdapter(nexus, conn)
 

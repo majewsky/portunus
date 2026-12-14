@@ -4,9 +4,11 @@
 package grammars
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,6 +25,22 @@ type DN []RelativeDN
 // RelativeDN is a structured representation for a Relative Distinguished Name [RFC 4512, section 2.3.1] [RFC 4514, section 2.2].
 // Its constituent attributes appear in the slice in serialization order.
 type RelativeDN []AttributeValueAssertion
+
+// IsEqualTo checks whether two RDN are identical.
+func (rdn RelativeDN) IsEqualTo(other RelativeDN) bool {
+	return slices.EqualFunc(rdn, other, AttributeValueAssertion.IsEqualTo)
+}
+
+// ExpectOneDescriptor checks if an RDN is of the simple form `<descriptor>=<value>` with the given descriptor, and returns the encoded value if so.
+func (rdn RelativeDN) ExpectOneDescriptor(descriptor string) (value string, ok bool) {
+	if len(rdn) != 1 {
+		return "", false
+	}
+	if !strings.EqualFold(descriptor, rdn[0].Descriptor) {
+		return "", false
+	}
+	return rdn[0].EncodedValue, true
+}
 
 // AttributeValueAssertion (AVA) [RFC 4512, section 2.3.1] is a single pair of attribute type and value that appears in [RelativeDN].
 type AttributeValueAssertion struct {
@@ -43,24 +61,50 @@ type AttributeValueAssertion struct {
 	// To discriminate between both cases, either Descriptor or OID must be non-empty.
 }
 
+// IsEqualTo checks whether two AVA are identical.
+func (ava AttributeValueAssertion) IsEqualTo(other AttributeValueAssertion) bool {
+	lhsHasOID := ava.Descriptor == ""
+	rhsHasOID := other.Descriptor == ""
+	if lhsHasOID != rhsHasOID {
+		return false
+	}
+
+	if lhsHasOID {
+		return ava.OID == other.OID && bytes.Equal(ava.RawValue, other.RawValue)
+	} else {
+		return ava.Descriptor == other.Descriptor && ava.EncodedValue == other.EncodedValue
+	}
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // serialization
 
 // String returns the string representation of a [DN].
 func (dn DN) String() ldapproto.DN {
 	var b strings.Builder
-	for idx1, rdn := range dn {
-		if idx1 > 0 {
+	for idx, rdn := range dn {
+		if idx > 0 {
 			b.WriteByte(',')
 		}
-		for idx2, attr := range rdn {
-			if idx2 > 0 {
-				b.WriteByte('+')
-			}
-			attr.serializeTo(&b)
-		}
+		rdn.serializeTo(&b)
 	}
 	return ldapproto.DN(b.String())
+}
+
+// String returns the string representation of a [RelativeDN].
+func (rdn RelativeDN) String() ldapproto.RelativeDN {
+	var b strings.Builder
+	rdn.serializeTo(&b)
+	return ldapproto.RelativeDN(b.String())
+}
+
+func (rdn RelativeDN) serializeTo(b *strings.Builder) {
+	for idx, attr := range rdn {
+		if idx > 0 {
+			b.WriteByte('+')
+		}
+		attr.serializeTo(b)
+	}
 }
 
 func (ava AttributeValueAssertion) serializeTo(b *strings.Builder) {
