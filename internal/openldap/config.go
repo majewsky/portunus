@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2019 Stefan Majewsky <majewsky@gmx.net>
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package openldap
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -13,8 +14,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/majewsky/portunus/internal/crypt"
 	"github.com/sapcc/go-bits/logg"
+	"github.com/sapcc/go-bits/must"
+
+	"github.com/majewsky/portunus/internal/crypt"
 )
 
 // Notes on these configuration templates:
@@ -88,39 +91,60 @@ var customSchema = `
 // ^ The trailing empty line is important, otherwise slapd cannot correctly
 // parse this file. ikr?
 
-func renderSlapdConfig(environment map[string]string, hasher crypt.PasswordHasher) []byte {
-	password := generateServiceUserPassword()
-	logg.Debug("password for cn=portunus,%s is %s",
-		environment["PORTUNUS_LDAP_SUFFIX"], password)
-	environment["PORTUNUS_LDAP_PASSWORD"] = password
-	environment["PORTUNUS_LDAP_PASSWORD_HASH"] = hasher.HashPassword(password)
-
-	configTemplates := []string{strings.TrimSpace(configTemplateGeneral)}
-	if environment["PORTUNUS_SLAPD_TLS_CERTIFICATE"] != "" {
-		configTemplates = append(configTemplates, strings.TrimSpace(configTemplateTLS))
-	}
-	configTemplates = append(configTemplates, strings.TrimSpace(configTemplateDatabase))
-
-	return fmt.Appendf(nil,
-		strings.Join(configTemplates, "\n\n")+"\n",
-		environment["PORTUNUS_SLAPD_SCHEMA_DIR"],
-		environment["PORTUNUS_SLAPD_STATE_DIR"],
-		environment["PORTUNUS_LDAP_SUFFIX"],
-		environment["PORTUNUS_LDAP_PASSWORD_HASH"],
-	)
+// ConfigOptions contains options that we need to configure slapd (the OpenLDAP server component).
+type ConfigOptions struct {
+	WithTLS             bool
+	SlapdBinaryPath     string
+	SchemaDirectory     string
+	StateDirectory      string
+	LDAPSuffix          string
+	ServiceUserPassword string
 }
 
 func generateServiceUserPassword() string {
 	buf := make([]byte, 32)
-	_, err := rand.Read(buf)
-	if err != nil {
-		logg.Fatal(err.Error())
-	}
+	_ = must.Return(rand.Read(buf))
 	return hex.EncodeToString(buf)
 }
 
+// PrepareConfig writes the configuration file for slapd and the custom schema
+// extension into the StateDirectory.
+//
+// The caller is responsible for setting up the StateDirectory with the correct ownership,
+// creating the "data/" subdirectory of StateDirectory, and placing TLS
+// credentials in the StateDirectory if necessary.
+//
+// TODO: This bizarre separation of concerns will be resolved once the orchestrator
+// is removed and this code will only be used for the conformance test.
+func (opts *ConfigOptions) PrepareConfig(hasher crypt.PasswordHasher) error {
+	opts.ServiceUserPassword = generateServiceUserPassword()
+
+	configTemplates := []string{strings.TrimSpace(configTemplateGeneral)}
+	if opts.WithTLS {
+		configTemplates = append(configTemplates, strings.TrimSpace(configTemplateTLS))
+	}
+	configTemplates = append(configTemplates, strings.TrimSpace(configTemplateDatabase))
+
+	config := fmt.Appendf(nil,
+		strings.Join(configTemplates, "\n\n")+"\n",
+		opts.SchemaDirectory,
+		opts.StateDirectory,
+		opts.LDAPSuffix,
+		hasher.HashPassword(opts.ServiceUserPassword),
+	)
+
+	customSchemaPath := filepath.Join(opts.StateDirectory, "portunus.schema")
+	err := os.WriteFile(customSchemaPath, []byte(customSchema), 0444)
+	if err != nil {
+		return err
+	}
+
+	slapdConfigPath := filepath.Join(opts.StateDirectory, "slapd.conf")
+	return os.WriteFile(slapdConfigPath, config, 0444)
+}
+
 // Does not return. Call with `go`.
-func runLDAPServer(environment map[string]string) {
+func (opts ConfigOptions) RunLDAPServer(ctx context.Context, extraArgs ...string) {
 	debugLogFlags := uint64(0)
 	if logg.ShowDebug {
 		// with PORTUNUS_DEBUG=true, turn on all debug logging except for package
@@ -130,21 +154,17 @@ func runLDAPServer(environment map[string]string) {
 	}
 
 	bindURL := "ldap:///"
-	if environment["PORTUNUS_SLAPD_TLS_CERTIFICATE"] != "" {
+	if opts.WithTLS {
 		bindURL = "ldaps:///"
 	}
 
-	logg.Info("starting LDAP server")
-	// run slapd
-	cmd := exec.Command(environment["PORTUNUS_SLAPD_BINARY"],
-		"-u", environment["PORTUNUS_SLAPD_USER"],
-		"-g", environment["PORTUNUS_SLAPD_GROUP"],
+	cmd := exec.CommandContext(ctx, opts.SlapdBinaryPath, append(extraArgs,
 		"-h", bindURL,
-		"-f", filepath.Join(environment["PORTUNUS_SLAPD_STATE_DIR"], "slapd.conf"),
+		"-f", filepath.Join(opts.StateDirectory, "slapd.conf"),
 		// even for debugLogFlags == 0, giving `-d` is still important because its
 		// presence keeps slapd from daemonizing)
 		"-d", strconv.FormatUint(debugLogFlags, 10),
-	)
+	)...)
 	cmd.Stdin = nil
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
