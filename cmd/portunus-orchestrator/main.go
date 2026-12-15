@@ -65,7 +65,7 @@ func main() {
 	must.Succeed(os.Chown(statePath, ids["PORTUNUS_SERVER_UID"], ids["PORTUNUS_SERVER_GID"]))
 
 	logg.Info("starting LDAP server")
-	go opts.RunLDAPServer(context.Background(),
+	go opts.RunLDAPServer(context.Background(), logg.Fatal,
 		"-u", environment["PORTUNUS_SLAPD_USER"],
 		"-g", environment["PORTUNUS_SLAPD_GROUP"],
 	)

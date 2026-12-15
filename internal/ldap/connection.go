@@ -4,6 +4,7 @@
 package ldap
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -21,6 +22,7 @@ type Connection interface {
 	Add(goldap.AddRequest) error
 	Modify(goldap.ModifyRequest) error
 	Delete(goldap.DelRequest) error
+	Close() error // only used by tests
 }
 
 // ConnectionOptions contains all configuration values that we need to connect
@@ -29,6 +31,7 @@ type ConnectionOptions struct {
 	DNSuffix      string // e.g. "dc=example,dc=org"
 	Password      string // for Portunus' service user
 	TLSDomainName string // if empty, LDAP without TLS is used
+	HostOverride  string // for tests only
 }
 
 type connectionImpl struct {
@@ -61,7 +64,7 @@ func (c *connectionImpl) getConn(retryCounter int, sleepInterval time.Duration) 
 	}
 	time.Sleep(sleepInterval)
 
-	u := url.URL{Scheme: "ldap", Host: "localhost"}
+	u := url.URL{Scheme: "ldap", Host: cmp.Or(c.opts.HostOverride, "localhost")}
 	if c.opts.TLSDomainName != "" {
 		u = url.URL{Scheme: "ldaps", Host: c.opts.TLSDomainName}
 	}
@@ -76,6 +79,11 @@ func (c *connectionImpl) getConn(retryCounter int, sleepInterval time.Duration) 
 
 	logg.Info("connected to LDAP server")
 	return nil
+}
+
+// Close implements the Connection interface.
+func (c *connectionImpl) Close() error {
+	return c.conn.Close()
 }
 
 // DNSuffix implements the Connection interface.

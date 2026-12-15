@@ -38,6 +38,7 @@ github.com/sapcc/go-bits/osext
 go.xyrillian.de/gg/assert
 go.xyrillian.de/gg/internal/path
 go.xyrillian.de/gg/option
+go.xyrillian.de/gg/options
 go.xyrillian.de/gg/testcapture
 # golang.org/x/crypto v0.54.0
 ## explicit; go 1.25.0

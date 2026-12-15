@@ -83,12 +83,18 @@ func parseBindRequest(req ldapproto.BindRequest) (dn grammars.DN, password strin
 
 	dn, err := grammars.ParseDN(req.Name)
 	if err != nil {
-		errResult = Some(ldapproto.ResultCodeInvalidDNSyntax.With(err.Error()))
+		errResult = Some(ldapproto.ResultCodeInvalidDNSyntax.With("invalid DN: " + err.Error()))
 		return
 	}
 
-	if (len(dn) == 0) != (password == "") {
-		// reject incomplete auth requests [RFC 4513, section 5.1.2]
+	if len(dn) == 0 && password != "" {
+		// undefined behavior according to [RFC 4513, section 5.1.2]; we match OpenLDAP's response
+		errResult = Some(ldapproto.ResultCodeInvalidCredentials.Into())
+		return
+	}
+
+	if len(dn) != 0 && password == "" {
+		// reject unauthenticated bind requests [RFC 4513, section 5.1.2]
 		errResult = Some(ldapproto.ResultCodeUnwillingToPerform.With("cannot give empty username XOR empty password"))
 		return
 	}

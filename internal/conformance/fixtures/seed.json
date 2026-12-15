@@ -1,0 +1,72 @@
+{
+	"groups": [
+		{
+			"name": "admins",
+			"long_name": "Administrators",
+			"members": [
+				"alice"
+			],
+			"permissions": {
+				"ldap": {
+					"can_read": true
+				}
+			}
+		},
+		{
+			"name": "users",
+			"long_name": "Users",
+			"members": [
+				"alice",
+				"bob"
+			]
+		},
+		{
+			"name": "mingroup",
+			"long_name": "Minimal Group"
+		},
+		{
+			"name": "maxgroup",
+			"long_name": "Maximal Group",
+			"members": [
+				"maxuser"
+			],
+			"posix_gid": 23
+		}
+	],
+	"users": [
+		{
+			"login_name": "alice",
+			"given_name": "Alice",
+			"family_name": "Allison",
+			"email": "alice@example.com"
+		},
+		{
+			"login_name": "bob",
+			"given_name": "Bob",
+			"family_name": "Burger",
+			"email": "bob@example.com"
+		},
+		{
+			"login_name": "minuser",
+			"given_name": "Minimal",
+			"family_name": "User"
+		},
+		{
+			"login_name": "maxuser",
+			"given_name": "Maximal",
+			"family_name": "User",
+			"email": "maxuser@example.org",
+			"ssh_public_keys": [
+				"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNvYUluYODNXoQKDGG+pTEigpsvJP2SHfMz0a+Hl2xO maxuser@example.org"
+			],
+			"posix": {
+				"uid": 42,
+				"gid": 23,
+				"home": "/home/maxuser",
+				"shell": "/bin/bash",
+				"gecos": "Maximal User"
+			}
+		}
+	]
+}
+

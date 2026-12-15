@@ -27,6 +27,11 @@ func NewLDAPConnectionDouble(dnSuffix string) *LDAPConnectionDouble {
 	return &LDAPConnectionDouble{dnSuffix: dnSuffix}
 }
 
+// Close implements the ldap.Connection interface.
+func (d *LDAPConnectionDouble) Close() error {
+	return nil
+}
+
 // DNSuffix implements the ldap.Connection interface.
 func (d *LDAPConnectionDouble) DNSuffix() string {
 	return d.dnSuffix

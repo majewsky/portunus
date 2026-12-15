@@ -99,6 +99,7 @@ type ConfigOptions struct {
 	StateDirectory      string
 	LDAPSuffix          string
 	ServiceUserPassword string
+	ListenAddress       string // optional, e.g. "localhost:389"; only set in tests at the moment
 }
 
 func generateServiceUserPassword() string {
@@ -144,7 +145,7 @@ func (opts *ConfigOptions) PrepareConfig(hasher crypt.PasswordHasher) error {
 }
 
 // Does not return. Call with `go`.
-func (opts ConfigOptions) RunLDAPServer(ctx context.Context, extraArgs ...string) {
+func (opts ConfigOptions) RunLDAPServer(ctx context.Context, fatalError func(msg string, args ...any), extraArgs ...string) {
 	debugLogFlags := uint64(0)
 	if logg.ShowDebug {
 		// with PORTUNUS_DEBUG=true, turn on all debug logging except for package
@@ -153,9 +154,9 @@ func (opts ConfigOptions) RunLDAPServer(ctx context.Context, extraArgs ...string
 		debugLogFlags = 0xFFFF &^ 0x12
 	}
 
-	bindURL := "ldap:///"
+	bindURL := fmt.Sprintf("ldap://%s/", opts.ListenAddress)
 	if opts.WithTLS {
-		bindURL = "ldaps:///"
+		bindURL = fmt.Sprintf("ldaps://%s/", opts.ListenAddress)
 	}
 
 	cmd := exec.CommandContext(ctx, opts.SlapdBinaryPath, append(extraArgs,
@@ -170,8 +171,6 @@ func (opts ConfigOptions) RunLDAPServer(ctx context.Context, extraArgs ...string
 	cmd.Stderr = os.Stderr
 	err := cmd.Run()
 	if err != nil {
-		logg.Error("error encountered while running slapd: " + err.Error())
-		logg.Info("Since slapd logs to syslog only, check there for more information.")
-		os.Exit(1)
+		fatalError("error encountered while running slapd: %s (since slapd logs to syslog only, check there for more information)", err.Error())
 	}
 }
