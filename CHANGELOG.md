@@ -7,6 +7,7 @@ Changes:
 
 - The environment variable `PORTUNUS_SERVER_TRACER_LISTEN` enables a new debugging facility (not intended for productive use)
   that allows logging messages that are exchanged between the LDAP server and its clients.
+- All dependencies were updated to their latest versions. Because of dependencies, Go 1.27 is now required.
 
 Bugfixes:
 

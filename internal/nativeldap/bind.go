@@ -4,8 +4,6 @@
 package nativeldap
 
 import (
-	"fmt"
-
 	. "go.xyrillian.de/gg/option"
 
 	"github.com/majewsky/portunus/internal/core"
@@ -66,7 +64,11 @@ func handleBindRequest(req ldapproto.BindRequest, state *ConnectionState, ctl Co
 
 func parseBindRequest(req ldapproto.BindRequest) (dn grammars.DN, password string, errResult Option[ldapproto.Result]) {
 	if req.Version != 3 {
-		msg := fmt.Sprintf("Portunus only supports LDAPv3 (v%d requested)", req.Version)
+		// match OpenLDAP error message
+		msg := "requested protocol version not supported"
+		if req.Version < 3 {
+			msg = "historical protocol version requested, use LDAPv3 instead"
+		}
 		// result code mandated by [RFC 4511, section 4.2];
 		// also, ResultCodeProtocolError must only be used for exactly this rejection of a BindRequest [RFC 4511, section 4.2.2]
 		errResult = Some(ldapproto.ResultCodeProtocolError.With(msg))
@@ -94,8 +96,9 @@ func parseBindRequest(req ldapproto.BindRequest) (dn grammars.DN, password strin
 	}
 
 	if len(dn) != 0 && password == "" {
-		// reject unauthenticated bind requests [RFC 4513, section 5.1.2]
-		errResult = Some(ldapproto.ResultCodeUnwillingToPerform.With("cannot give empty username XOR empty password"))
+		// reject unauthenticated bind requests [RFC 4513, section 5.1.2];
+		// match OpenLDAP error message
+		errResult = Some(ldapproto.ResultCodeUnwillingToPerform.With("unauthenticated bind (DN with no password) disallowed"))
 		return
 	}
 
