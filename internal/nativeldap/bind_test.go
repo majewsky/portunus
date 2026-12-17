@@ -95,6 +95,18 @@ func TestBinds(t *testing.T) {
 			}).Expect(t, ldapproto.BindResponse{
 				ResultCode: ldapproto.ResultCodeInvalidCredentials,
 			})
+
+			// rejected SASL (OpenLDAP also rejects because passwords are not encoded
+			// using insecure hashes, which all SASL mechanisms rely on)
+			conn.Query(ldapproto.BindRequest{
+				Version: 3,
+				Name:    userDN(string(loginName)),
+				Authentication: ldapproto.SASLAuthentication{
+					Mechanism: "CRAM-MD5",
+				},
+			}).Expect(t, ldapproto.BindResponse{
+				ResultCode: ldapproto.ResultCodeProtocolError, // TODO: fill actual response
+			})
 		})
 	}
 
