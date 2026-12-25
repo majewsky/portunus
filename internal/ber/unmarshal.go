@@ -394,9 +394,25 @@ func unmarshalStructFromSequence(pbuf *[]byte, hdr header, target reflect.Value,
 		// consume value
 		var err error
 		if len(fi.TagChoices) > 0 {
-			err = unmarshalChoice(pbuf, hdr, target.FieldByIndex(fi.Index), fi.TagChoices[hdr.Tag])
+			// Within a CHOICE value, the tag of the choice replaces the native tag of the payload type [X.690, 8.13].
+			// This will confuse unmarshalValue(), so we are substituting the native tag before dispatching.
+			chosenType := fi.TagChoices[hdr.Tag]
+			if nativeTag, ok := nativeTagFor(chosenType).Unpack(); ok {
+				hdr.Tag = nativeTag
+			}
+			value := reflect.New(chosenType).Elem()
+			err = unmarshalValue(pbuf, hdr, value)
+			if err == nil {
+				target.FieldByIndex(fi.Index).Set(value)
+			}
 		} else {
-			err = unmarshalValue(pbuf, hdr, target.FieldByIndex(fi.Index))
+			// fix custom application:N or context-specific:N tags before dispatching unmarshalValue();
+			// same as above for unmarshalChoice
+			targetField := target.FieldByIndex(fi.Index)
+			if nativeTag, ok := nativeTagFor(targetField.Type()).Unpack(); ok {
+				hdr.Tag = nativeTag
+			}
+			err = unmarshalValue(pbuf, hdr, targetField)
 		}
 		if err != nil {
 			return fmt.Errorf("in field %s of %T: %w", fi.Name, target.Interface(), err)
@@ -469,12 +485,6 @@ func unmarshalConstructedSequence(pbuf *[]byte, hdr header, unmarshalElement fun
 // `target` is the interface type, i.e. ber.ChoiceOf[T] for some T.
 // `chosenType` is a type that implements T.
 func unmarshalChoice(pbuf *[]byte, hdr header, target reflect.Value, chosenType reflect.Type) error {
-	// Within a CHOICE value, the tag of the choice replaces the native tag of the payload type [X.690, 8.13].
-	// This will confuse unmarshalValue(), so we are substituting the native tag before dispatching.
-	if nativeTag, ok := nativeTagFor(chosenType).Unpack(); ok {
-		hdr.Tag = nativeTag
-	}
-
 	value := reflect.New(chosenType).Elem()
 	err := unmarshalValue(pbuf, hdr, value)
 	if err != nil {

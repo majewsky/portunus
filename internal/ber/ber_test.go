@@ -69,7 +69,7 @@ type (
 	mockChoiceInt    int
 	mockChoiceStruct struct {
 		ID   int
-		Name string
+		Name string `ber:"context-specific:5"` // test coverage for custom tags on non-choice struct fields
 	}
 )
 
@@ -314,7 +314,7 @@ func TestConstructedValues(t *testing.T) {
 		"\x30\x03"+"\x41\x01\x2A",
 	)
 	expectParses(t, recordWithChoice{mockChoiceStruct{42, "Alice"}},
-		"\x30\x0C"+"\x62\x0A"+"\x02\x01\x2A"+"\x04\x05Alice",
+		"\x30\x0C"+"\x62\x0A"+"\x02\x01\x2A"+"\x85\x05Alice",
 	)
 	expectParseError[recordWithChoice](t,
 		"\x30\x03"+"\x81\x01\x2A", // Choice has unknown tag "context-specific:1"
