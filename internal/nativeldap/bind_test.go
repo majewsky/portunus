@@ -100,4 +100,19 @@ func TestBinds(t *testing.T) {
 
 	// unbind closes without a response
 	conn.Query(ldapproto.UnbindRequest{}).ExpectClosed(t)
+
+	// rejected SASL (for us, it does not make sense to support SASL
+	// because all SASL mechanisms rely on horrendously outdated PBKDFs)
+	//
+	// NOTE: slapd disagrees and wants to proceed with SASL.
+	// To get it to agree, we request a bogus SASL mechanism.
+	conn = s.NewConnection(t)
+	conn.Query(ldapproto.BindRequest{
+		Version:        3,
+		Name:           userDN(string(s.LoginNamesWithoutAccess[0])),
+		Authentication: ldapproto.SASLAuthentication{Mechanism: "DUMMY"},
+	}).Expect(t, ldapproto.BindResponse{
+		ResultCode:        ldapproto.ResultCodeAuthMethodNotSupported, // TODO: fill actual response
+		DiagnosticMessage: "only simple authentication is supported",
+	})
 }

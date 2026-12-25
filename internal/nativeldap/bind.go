@@ -79,7 +79,7 @@ func parseBindRequest(req ldapproto.BindRequest) (dn grammars.DN, password strin
 		password = string(auth)
 	} else {
 		// result code mandated by [RFC 4511, section 4.2] and [RFC 4513, section 5.2]
-		errResult = Some(ldapproto.ResultCodeAuthMethodNotSupported.With("only simple authentication is not supported"))
+		errResult = Some(ldapproto.ResultCodeAuthMethodNotSupported.With("only simple authentication is supported"))
 		return
 	}
 
