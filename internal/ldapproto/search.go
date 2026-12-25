@@ -80,7 +80,7 @@ type Filter struct {
 	OrFilter              `ber:"context-specific:1"`
 	NotFilter             `ber:"context-specific:2"`
 	EqualityMatchFilter   `ber:"context-specific:3"`
-	SubstringsFilter      `ber:"context-specific:4"`
+	SubstringFilter       `ber:"context-specific:4"`
 	GreaterOrEqualFilter  `ber:"context-specific:5"`
 	LessOrEqualFilter     `ber:"context-specific:6"`
 	PresentFilter         `ber:"context-specific:7"`
@@ -93,7 +93,7 @@ var (
 	_ ber.ChoiceOf[Filter] = OrFilter{}
 	_ ber.ChoiceOf[Filter] = NotFilter{}
 	_ ber.ChoiceOf[Filter] = EqualityMatchFilter{}
-	_ ber.ChoiceOf[Filter] = SubstringsFilter{}
+	_ ber.ChoiceOf[Filter] = SubstringFilter{}
 	_ ber.ChoiceOf[Filter] = GreaterOrEqualFilter{}
 	_ ber.ChoiceOf[Filter] = LessOrEqualFilter{}
 	_ ber.ChoiceOf[Filter] = PresentFilter("")
@@ -114,7 +114,7 @@ func (f NotFilter) Into() Filter { return Filter{NotFilter: f} }
 func (f EqualityMatchFilter) Into() Filter { return Filter{EqualityMatchFilter: f} }
 
 // Into implements the [ber.ChoiceOf] interface.
-func (f SubstringsFilter) Into() Filter { return Filter{SubstringsFilter: f} }
+func (f SubstringFilter) Into() Filter { return Filter{SubstringFilter: f} }
 
 // Into implements the [ber.ChoiceOf] interface.
 func (f GreaterOrEqualFilter) Into() Filter { return Filter{GreaterOrEqualFilter: f} }
@@ -146,8 +146,11 @@ type NotFilter struct {
 // EqualityMatchFilter is a choice for type [Filter].
 type EqualityMatchFilter AttributeValueAssertion
 
-// SubstringsFilter is a choice for type [Filter].
-type SubstringsFilter []SubstringFilter
+// SubstringFilter is a choice for type [Filter].
+type SubstringFilter struct {
+	Type       AttributeDescription
+	Substrings []ber.ChoiceOf[Substring]
+}
 
 // GreaterOrEqualFilter is a choice for type [Filter].
 type GreaterOrEqualFilter AttributeValueAssertion
@@ -163,12 +166,6 @@ type ApproxMatchFilter AttributeValueAssertion
 
 // ExtensibleMatchFilter is a choice for type [Filter].
 type ExtensibleMatchFilter MatchingRuleAssertion
-
-// SubstringFilter appears in type [SubstringsFilter].
-type SubstringFilter struct {
-	Type       AttributeDescription
-	Substrings []ber.ChoiceOf[Substring]
-}
 
 // Substring appears in type [SubstringFilter].
 type Substring struct {

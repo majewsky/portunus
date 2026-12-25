@@ -76,6 +76,6 @@ type AttributeValueAssertion struct {
 // Attribute represents both the PartialAttribute and Attribute types defined in [RFC 4511, section 4.1.7].
 // It appears in types [AddRequest], [Change] and [SearchResultEntry].
 type Attribute struct {
-	Type   String
+	Type   AttributeDescription
 	Values ber.SetOf[AttributeValue]
 }
