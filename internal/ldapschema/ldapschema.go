@@ -6,6 +6,9 @@
 package ldapschema
 
 import (
+	"iter"
+
+	"github.com/majewsky/portunus/internal/ldapproto"
 	"github.com/majewsky/portunus/internal/ldapproto/grammars"
 )
 
@@ -14,6 +17,7 @@ type Entry interface {
 	GetRelativeDN() grammars.RelativeDN
 	GetSubordinate(rdn grammars.RelativeDN) Entry // returns nil if no such entry
 	AllSubordinates() []Entry
+	GetAttributeValues(attr Attribute) iter.Seq[string] // returns nil if no such attribute
 }
 
 // LookupEntry traverses below the given root entry to find the entry with the given DN.
@@ -34,4 +38,11 @@ func lookupEntry(entry Entry, dn grammars.DN, depth int) (result Entry, finalDep
 		return lookupEntry(subentry, dn, depth+1)
 	}
 	return nil, depth
+}
+
+// SchemaMetadata contains attributes shared by [ObjectClass], [Attribute], [Syntax], [EqualityMatchingRule] etc.
+type SchemaMetadata struct {
+	OID         ldapproto.OID
+	Descriptor  string // "NAME" in schema
+	Description string // "DESC" in schema
 }
