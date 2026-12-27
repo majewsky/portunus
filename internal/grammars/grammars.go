@@ -52,7 +52,7 @@ func IsLDAPSuffix(input string) bool {
 		if value == "" {
 			return false
 		}
-		if !checkEachByte([]byte(value), checkByteInDomainComponent) {
+		if !checkEachByte(value, checkByteInDomainComponent) {
 			return false
 		}
 	}
@@ -79,9 +79,9 @@ func IsListenAddress(input string) bool {
 	if sepIndex == -1 {
 		return false
 	}
-	ipAddressInput := []byte(input[0:sepIndex])
-	portNumberInput := []byte(input[sepIndex+1:])
-	if len(ipAddressInput) == 0 || len(portNumberInput) == 0 {
+	ipAddressInput := input[0:sepIndex]
+	portNumberInput := input[sepIndex+1:]
+	if ipAddressInput == "" || portNumberInput == "" {
 		return false
 	}
 	if !checkEachByte(portNumberInput, checkByteInPortNumber) {
@@ -126,7 +126,7 @@ func IsNonnegativeInteger(input string) bool {
 	if input == "0" {
 		return true
 	}
-	return checkEachByte([]byte(input), checkByteInPositiveInteger)
+	return checkEachByte(input, checkByteInPositiveInteger)
 }
 
 func checkByteInPositiveInteger(idx, length int, b byte) bool {
@@ -146,7 +146,7 @@ func IsPOSIXAccountName(input string) bool {
 	if input == "" {
 		return false
 	}
-	return checkEachByte([]byte(input), checkByteInPOSIXAccountName)
+	return checkEachByte(input, checkByteInPOSIXAccountName)
 }
 
 func checkByteInPOSIXAccountName(idx, length int, b byte) bool {
@@ -161,10 +161,13 @@ func checkByteInPOSIXAccountName(idx, length int, b byte) bool {
 }
 
 // Helper function: Returns whether each byte in the input is accepted by `check`.
-func checkEachByte(bytes []byte, check func(idx, length int, b byte) bool) bool {
-	l := len(bytes)
-	for idx, b := range bytes {
-		if !check(idx, l, b) {
+func checkEachByte(input string, check func(idx, length int, b byte) bool) bool {
+	l := len(input)
+	for idx, r := range input {
+		if r > 255 { // reject non-ASCII runes
+			return false
+		}
+		if !check(idx, l, byte(r)) {
 			return false
 		}
 	}
