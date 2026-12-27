@@ -59,8 +59,8 @@ func IsLDAPSuffix(input string) bool {
 	return true
 }
 
-func checkByteInDomainComponent(idx, length int, b byte) bool {
-	_ = length
+func checkByteInDomainComponent(idx int, b byte) bool {
+	_ = idx
 	switch {
 	case b >= 'a' && b <= 'z':
 		return true
@@ -88,33 +88,27 @@ func IsListenAddress(input string) bool {
 		return false
 	}
 	if ipAddressInput[0] == '[' {
-		if len(ipAddressInput) < 3 {
-			return false
-		}
-		return checkEachByte(ipAddressInput, checkByteInIPv6Address)
+		var ok bool
+		ipAddressInput = strings.TrimPrefix(ipAddressInput, "[")
+		ipAddressInput, ok = strings.CutSuffix(ipAddressInput, "]")
+		return ok && len(ipAddressInput) > 0 && checkEachByte(ipAddressInput, checkByteInIPv6Address)
 	} else {
 		return checkEachByte(ipAddressInput, checkByteInIPv4Address)
 	}
 }
 
-func checkByteInIPv4Address(idx, length int, b byte) bool {
-	_, _ = idx, length
+func checkByteInIPv4Address(idx int, b byte) bool {
+	_ = idx
 	return (b >= '0' && b <= '9') || b == '.'
 }
 
-func checkByteInIPv6Address(idx, length int, b byte) bool {
-	switch idx {
-	case 0:
-		return b == '['
-	case length - 1:
-		return b == ']'
-	default:
-		return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || b == ':'
-	}
+func checkByteInIPv6Address(idx int, b byte) bool {
+	_ = idx
+	return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || b == ':'
 }
 
-func checkByteInPortNumber(idx, length int, b byte) bool {
-	_, _ = idx, length
+func checkByteInPortNumber(idx int, b byte) bool {
+	_ = idx
 	return b >= '0' && b <= '9'
 }
 
@@ -129,7 +123,7 @@ func IsNonnegativeInteger(input string) bool {
 	return checkEachByte(input, checkByteInPositiveInteger)
 }
 
-func checkByteInPositiveInteger(idx, length int, b byte) bool {
+func checkByteInPositiveInteger(idx int, b byte) bool {
 	switch {
 	case b == '0':
 		return idx != 0 // not allowed at start (the value 0 is not allowed here)
@@ -149,7 +143,7 @@ func IsPOSIXAccountName(input string) bool {
 	return checkEachByte(input, checkByteInPOSIXAccountName)
 }
 
-func checkByteInPOSIXAccountName(idx, length int, b byte) bool {
+func checkByteInPOSIXAccountName(idx int, b byte) bool {
 	switch {
 	case (b >= 'a' && b <= 'z') || b == '_':
 		return true
@@ -161,13 +155,12 @@ func checkByteInPOSIXAccountName(idx, length int, b byte) bool {
 }
 
 // Helper function: Returns whether each byte in the input is accepted by `check`.
-func checkEachByte(input string, check func(idx, length int, b byte) bool) bool {
-	l := len(input)
+func checkEachByte(input string, check func(idx int, b byte) bool) bool {
 	for idx, r := range input {
 		if r > 255 { // reject non-ASCII runes
 			return false
 		}
-		if !check(idx, l, byte(r)) {
+		if !check(idx, byte(r)) {
 			return false
 		}
 	}
