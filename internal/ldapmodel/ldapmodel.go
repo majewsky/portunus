@@ -44,25 +44,46 @@ func Build(ldapSuffix ldapproto.DN) func(core.Nexus) ldapschema.Entry {
 	return func(nexus core.Nexus) ldapschema.Entry {
 		// create the part of the DIT that's always the same
 		root := StaticEntry{
+			AttributeValues: map[string][]string{
+				"dc":          {dn[0][0].Descriptor},
+				"objectClass": {"dcObject", "top"}, // TODO: release notes: not objectClass=organization anymore
+			},
 			Subordinates: []ldapschema.Entry{
 				StaticEntry{
-					RelativeDN:   rdn("cn", "nobody"),
+					RelativeDN: rdn("cn", "nobody"),
+					AttributeValues: map[string][]string{
+						"cn":          {"nobody"},
+						"description": {"Dummy user for empty groups (all groups need to have at least one member)"},
+						"objectClass": {"organizationalRole", "top"},
+					},
 					Subordinates: nil,
 				},
 				StaticEntry{
-					RelativeDN:          rdn("ou", "users"),
-					GetSubordinateFunc:  getUserFunc(nexus),
-					AllSubordinatesFunc: allUsersFunc(nexus),
+					RelativeDN: rdn("ou", "users"),
+					AttributeValues: map[string][]string{
+						"ou":          {"users"},
+						"objectClass": {"organizationalUnit", "top"},
+					},
+					GetSubordinateFunc:  getUserFunc(nexus, ldapSuffix),
+					AllSubordinatesFunc: allUsersFunc(nexus, ldapSuffix),
 				},
 				StaticEntry{
-					RelativeDN:          rdn("ou", "groups"),
-					GetSubordinateFunc:  getGroupFunc(nexus, false),
-					AllSubordinatesFunc: allGroupsFunc(nexus, false),
+					RelativeDN: rdn("ou", "groups"),
+					AttributeValues: map[string][]string{
+						"ou":          {"groups"},
+						"objectClass": {"organizationalUnit", "top"},
+					},
+					GetSubordinateFunc:  getGroupFunc(nexus, ldapSuffix, false),
+					AllSubordinatesFunc: allGroupsFunc(nexus, ldapSuffix, false),
 				},
 				StaticEntry{
-					RelativeDN:          rdn("ou", "posix-groups"),
-					GetSubordinateFunc:  getGroupFunc(nexus, true),
-					AllSubordinatesFunc: allGroupsFunc(nexus, true),
+					RelativeDN: rdn("ou", "posix-groups"),
+					AttributeValues: map[string][]string{
+						"ou":          {"posix-groups"},
+						"objectClass": {"organizationalUnit", "top"},
+					},
+					GetSubordinateFunc:  getGroupFunc(nexus, ldapSuffix, true),
+					AllSubordinatesFunc: allGroupsFunc(nexus, ldapSuffix, true),
 				},
 			},
 		}
